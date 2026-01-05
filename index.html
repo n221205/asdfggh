@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <title>奇幻之魂：覺醒 - Spirit Soul Awakening</title>
+    <style>
+        body { margin: 0; background: #1a1a2e; font-family: 'PingFang TC', 'Microsoft JhengHei', sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; }
+        #game-container { position: relative; width: 800px; height: 600px; background: #2d5a27; border: 8px solid #3e3e3e; box-shadow: 0 0 30px rgba(0,0,0,0.8); }
+        canvas { display: block; }
+
+        /* 介面層通用樣式 */
+        .overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 100;
+        }
+
+        /* 遊戲首頁：改為深藍與金色的奇幻風格 */
+        #start-screen {
+            background: radial-gradient(circle, #16213e 0%, #0f3460 100%);
+            color: #e94560;
+        }
+        .start-card {
+            background: rgba(255, 255, 255, 0.95); padding: 40px; border-radius: 15px; border: 5px solid #e94560;
+            text-align: center; box-shadow: 0 0 20px rgba(233, 69, 96, 0.5); max-width: 500px; color: #1a1a2e;
+        }
+        .start-card h1 { margin-top: 0; font-size: 42px; letter-spacing: 4px; }
+        .instruction-list { text-align: left; margin: 20px 0; line-height: 2; font-size: 18px; }
+        .start-btn { 
+            padding: 15px 60px; font-size: 24px; cursor: pointer; background: #e94560; 
+            color: white; border: none; border-radius: 5px; font-weight: bold;
+            transition: 0.3s;
+        }
+        .start-btn:hover { background: #0f3460; transform: translateY(-3px); }
+
+        /* 戰鬥介面：改為紫色调的幻靈風格 */
+        #battle-screen { 
+            background: linear-gradient(180deg, #4b0082 0%, #1a1a2e 100%); 
+            display: none; justify-content: space-around;
+        }
+        .monster { width: 140px; height: 140px; border-radius: 20px; display: flex; align-items: center; justify-content: center; font-size: 70px; box-shadow: 0 0 25px rgba(255,255,255,0.3); }
+        .hp-bar { width: 220px; height: 12px; background: #333; border: 2px solid #fff; border-radius: 6px; overflow: hidden; margin-top: 15px; }
+        .hp-fill { height: 100%; background: #00ffcc; width: 100%; transition: width 0.5s ease-in-out; }
+        
+        .controls { background: #16213e; padding: 25px; border-radius: 5px; display: grid; grid-template-columns: 1fr 1fr; gap: 15px; border: 2px solid #e94560; color: white; }
+        button { padding: 12px; cursor: pointer; font-weight: bold; font-size: 18px; border-radius: 4px; border: none; background: #0f3460; color: white; }
+        button:hover { background: #e94560; }
+
+        /* HUD */
+        #ui-overlay { position: absolute; top: 15px; left: 15px; color: #fff; pointer-events: none; z-index: 5; }
+        .hud-item { background: rgba(15, 52, 96, 0.8); padding: 8px 15px; border-left: 5px solid #e94560; margin-bottom: 8px; }
+
+        #codex-btn { position: absolute; bottom: 15px; right: 15px; background: #e94560; color: white; padding: 12px 25px; border-radius: 4px; cursor: pointer; z-index: 5; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="start-screen" class="overlay">
+        <div class="start-card">
+            <h1>奇幻之魂：覺醒</h1>
+            <div class="instruction-list">
+                🧭 <b>探索：</b> 方向鍵控制靈魂行者移動<br>
+                👁️ <b>遭遇：</b> 觸碰徘徊在野外的「野性幻靈」<br>
+                ⚔️ <b>削弱：</b> 透過戰鬥降低幻靈的抵抗力<br>
+                💎 <b>淨化：</b> 使用「封印石」將其收服<br>
+                ⚠️ <b>資源：</b> 每次探險攜帶 5 顆封印石
+            </div>
+            <button class="start-btn" onclick="startGame()">踏上征途</button>
+        </div>
+    </div>
+
+    <canvas id="worldCanvas" width="800" height="600"></canvas>
+    
+    <div id="ui-overlay">
+        <div class="hud-item">💎 封印石餘量: <span id="stone-count">5</span></div><br>
+        <div class="hud-item" id="status">📜 淨化進度: 0 / 3</div>
+    </div>
+
+    <div id="battle-screen" class="overlay">
+        <div style="text-align: center; width: 100%;">
+            <h2 id="battle-msg" style="color: white; letter-spacing: 2px;">遭遇野性幻靈！</h2>
+            <div style="display: flex; justify-content: space-around; align-items: center; margin-top: 40px;">
+                <div>
+                    <div class="monster" style="background: #222; border: 3px solid #00ffcc;">👤</div>
+                    <p style="color: white; font-weight: bold;">靈魂行者</p>
+                </div>
+                <div>
+                    <div id="spirit-sprite" class="monster"></div>
+                    <p id="spirit-name" style="color: white; font-weight: bold; font-size: 22px;">幻靈</p>
+                    <div class="hp-bar"><div id="spirit-hp" class="hp-fill"></div></div>
+                </div>
+            </div>
+            <div class="controls" style="margin: 40px auto; width: 320px;">
+                <button onclick="strike()">⚔️ 打擊</button>
+                <button onclick="purify()">💎 淨化</button>
+                <button onclick="retreat()" style="grid-column: span 2;">🏃 撤退</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="codex-btn" onclick="showCodex()">📜 幻靈祕典</div>
+</div>
+
+<script>
+    const canvas = document.getElementById('worldCanvas');
+    const ctx = canvas.getContext('2d');
+    const startScreen = document.getElementById('start-screen');
+    const battleScreen = document.getElementById('battle-screen');
+    
+    let gameState = 'START'; 
+    let codex = new Set();
+    let soulStones = 5;
+
+    // 原創幻靈清單
+    const spiritTypes = [
+        { name: '燼尾狐', emoji: '🦊', color: '#ff4b2b' },
+        { name: '晶鱗獸', emoji: '🦎', color: '#00d2ff' },
+        { name: '森之守', emoji: '🦉', color: '#a8ff78' },
+        { name: '雷心雀', emoji: '🦅', color: '#fdbb2d' }
+    ];
+
+    let player = { x: 400, y: 300, size: 20, speed: 5 };
+    let wildSpirits = [];
+    let currentSpirit = null;
+    let spiritHP = 100;
+
+    const keys = {};
+    window.addEventListener('keydown', e => keys[e.key] = true);
+    window.addEventListener('keyup', e => keys[e.key] = false);
+
+    // --- 遊戲邏輯 ---
+
+    function startGame() {
+        startScreen.style.display = 'none';
+        gameState = 'EXPLORE';
+        respawnSpirits();
+    }
+
+    function respawnSpirits() {
+        wildSpirits = [];
+        for (let i = 0; i < 3; i++) {
+            wildSpirits.push({
+                x: 100 + Math.random() * 600,
+                y: 100 + Math.random() * 400,
+                type: spiritTypes[Math.floor(Math.random() * spiritTypes.length)],
+                active: true
+            });
+        }
+    }
+
+    function enterEncounter(spirit) {
+        gameState = 'BATTLE';
+        currentSpirit = spirit;
+        spiritHP = 100;
+        document.getElementById('spirit-hp').style.width = '100%';
+        document.getElementById('spirit-sprite').innerHTML = spirit.type.emoji;
+        document.getElementById('spirit-sprite').style.background = spirit.type.color;
+        document.getElementById('spirit-name').innerText = spirit.type.name;
+        document.getElementById('battle-msg').innerText = `野性的 ${spirit.type.name} 被吸引了！`;
+        battleScreen.style.display = 'flex';
+    }
+
+    function strike() {
+        spiritHP -= 35;
+        document.getElementById('spirit-hp').style.width = Math.max(0, spiritHP) + '%';
+        if (spiritHP <= 0) {
+            setTimeout(() => { alert("幻靈能量消散，回歸虛空。"); endEncounter(true); }, 300);
+        }
+    }
+
+    function purify() {
+        if (soulStones <= 0) { alert("你已沒有多餘的封印石！"); return; }
+        soulStones--;
+        document.getElementById('stone-count').innerText = soulStones;
+        
+        // 成功率邏輯
+        const successRate = 0.25 + (100 - spiritHP) / 100;
+        if (Math.random() < successRate) {
+            alert("淨化成功！已將其記載於祕典中。");
+            codex.add(currentSpirit.type.name);
+            document.getElementById('status').innerText = `📜 淨化進度: ${codex.size} / 3`;
+            endEncounter(true);
+        } else {
+            document.getElementById('battle-msg').innerText = "幻靈抵抗了你的淨化！";
+        }
+    }
+
+    function retreat() {
+        battleScreen.style.display = 'none';
+        gameState = 'EXPLORE';
+        player.x += 40; // 撤退補償位移
+    }
+
+    function endEncounter(shouldRemove) {
+        if (shouldRemove) currentSpirit.active = false;
+        battleScreen.style.display = 'none';
+        gameState = 'EXPLORE';
+        
+        const remaining = wildSpirits.filter(s => s.active).length;
+        if (remaining === 0) {
+            setTimeout(() => {
+                alert("此區域的幻靈已淨化完畢。補給封印石並前往下個區域！");
+                soulStones = 5;
+                document.getElementById('stone-count').innerText = soulStones;
+                respawnSpirits();
+            }, 500);
+        }
+    }
+
+    function showCodex() {
+        alert(codex.size === 0 ? "祕典目前尚無記載。" : "祕典記載內容：\n" + Array.from(codex).join('\n'));
+    }
+
+    // --- 繪製與更新循環 ---
+
+    function update() {
+        if (gameState !== 'EXPLORE') return;
+        if (keys['ArrowUp'] && player.y > 15) player.y -= player.speed;
+        if (keys['ArrowDown'] && player.y < 585) player.y += player.speed;
+        if (keys['ArrowLeft'] && player.x > 15) player.x -= player.speed;
+        if (keys['ArrowRight'] && player.x < 785) player.x += player.speed;
+
+        wildSpirits.forEach(s => {
+            if (s.active && Math.hypot(player.x - s.x, player.y - s.y) < 30) enterEncounter(s);
+        });
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, 800, 600);
+        // 繪製地圖裝飾
+        ctx.fillStyle = '#244d1f';
+        for(let i=0; i<800; i+=100) for(let j=0; j<600; j+=100) ctx.fillRect(i, j, 50, 50);
+        
+        // 繪製野外幻靈
+        wildSpirits.forEach(s => { 
+            if (s.active) { 
+                ctx.font = '35px Arial'; 
+                ctx.fillText(s.type.emoji, s.x-17, s.y+12); 
+            } 
+        });
+        
+        // 繪製靈魂行者 (玩家)
+        ctx.fillStyle = '#e94560'; 
+        ctx.beginPath(); 
+        ctx.arc(player.x, player.y, 12, 0, Math.PI*2); 
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    }
+
+    function gameLoop() {
+        update();
+        draw();
+        requestAnimationFrame(gameLoop);
+    }
+
+    gameLoop();
+</script>
+
+</body>
+</html>
